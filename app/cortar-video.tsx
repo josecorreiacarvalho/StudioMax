@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import * as DocumentPicker from "expo-document-picker";
+
 import { useVideoPlayer, VideoView } from "expo-video";
 import Screen from "../components/Screen";
 import { colors, fonts, card3D } from "../lib/theme";
@@ -17,7 +17,7 @@ import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 
 import Slider from "@react-native-community/slider";
-import { cortarVideo } from "../modules/media-engine";
+import { cortarVideo, selecionarArquivo } from "../modules/media-engine";
 import { useEvent } from "expo";
 
 export default function CortarVideoScreen() {
@@ -51,18 +51,24 @@ export default function CortarVideoScreen() {
   }, [player]);
 
   async function selecionarVideo() {
-    const resultado = await DocumentPicker.getDocumentAsync({
-      type: "video/*",
-      multiple: false,
-      copyToCacheDirectory: true,
-    });
+    try {
+      const arquivo = await selecionarArquivo("video/*");
 
-    if (resultado.canceled) return;
+      if (!arquivo) return;
 
-    const arquivo = resultado.assets[0];
+      player.pause();
 
-    setNome(arquivo.name);
-    setUri(arquivo.uri);
+      setVideoExportado(null);
+      setNome(arquivo.name);
+      setUri(arquivo.uri);
+    } catch (erro) {
+      Alert.alert(
+        "Atenção",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível abrir o Archive.",
+      );
+    }
   }
 
   async function exportarVideo() {
@@ -95,57 +101,42 @@ export default function CortarVideoScreen() {
     }
   }
 
-    async function salvarVideo() {
-  if (!videoExportado) return;
+  async function salvarVideo() {
+    if (!videoExportado) return;
 
-  try {
-    const permissao = await MediaLibrary.requestPermissionsAsync();
+    try {
+      const permissao = await MediaLibrary.requestPermissionsAsync();
 
-    if (!permissao.granted) {
-      Alert.alert(
-        "Atenção",
-        "Permita o acesso à galeria."
-      );
-      return;
+      if (!permissao.granted) {
+        Alert.alert("Atenção", "Permita o acesso à galeria.");
+        return;
+      }
+
+      await MediaLibrary.saveToLibraryAsync(videoExportado);
+
+      Alert.alert("Sucesso", "Vídeo salvo na galeria!");
+    } catch {
+      Alert.alert("Erro", "Não foi possível salvar o vídeo.");
     }
-
-    await MediaLibrary.saveToLibraryAsync(videoExportado);
-
-    Alert.alert(
-      "Sucesso",
-      "Vídeo salvo na galeria!"
-    );
-  } catch {
-    Alert.alert(
-      "Erro",
-      "Não foi possível salvar o vídeo."
-    );
   }
-}
 
-async function compartilharVideo() {
-  if (!videoExportado) return;
+  async function compartilharVideo() {
+    if (!videoExportado) return;
 
-  try {
-    if (!(await Sharing.isAvailableAsync())) {
-      Alert.alert(
-        "Atenção",
-        "Compartilhamento indisponível."
-      );
-      return;
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert("Atenção", "Compartilhamento indisponível.");
+        return;
+      }
+
+      await Sharing.shareAsync(videoExportado, {
+        mimeType: "video/mp4",
+        dialogTitle: "Compartilhar vídeo",
+      });
+    } catch {
+      Alert.alert("Erro", "Não foi possível compartilhar o vídeo.");
     }
-
-    await Sharing.shareAsync(videoExportado, {
-      mimeType: "video/mp4",
-      dialogTitle: "Compartilhar vídeo",
-    });
-  } catch {
-    Alert.alert(
-      "Erro",
-      "Não foi possível compartilhar o vídeo."
-    );
   }
-}
 
   return (
     <Screen>
@@ -239,38 +230,34 @@ async function compartilharVideo() {
             </Text>
           </TouchableOpacity>
           {videoExportado && (
-  <View style={styles.actions}>
-    <TouchableOpacity
-      style={styles.actionButton}
-      onPress={salvarVideo}
-      activeOpacity={0.8}
-    >
-      <Ionicons
-        name="download-outline"
-        size={25}
-        color={colors.primary}
-      />
-      <Text style={styles.actionText}>
-        Salvar vídeo
-      </Text>
-    </TouchableOpacity>
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={salvarVideo}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="download-outline"
+                  size={25}
+                  color={colors.primary}
+                />
+                <Text style={styles.actionText}>Salvar vídeo</Text>
+              </TouchableOpacity>
 
-    <TouchableOpacity
-      style={styles.actionButton}
-      onPress={compartilharVideo}
-      activeOpacity={0.8}
-    >
-      <Ionicons
-        name="share-social-outline"
-        size={25}
-        color={colors.primary}
-      />
-      <Text style={styles.actionText}>
-        Compartilhar
-      </Text>
-    </TouchableOpacity>
-  </View>
-)}
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={compartilharVideo}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="share-social-outline"
+                  size={25}
+                  color={colors.primary}
+                />
+                <Text style={styles.actionText}>Compartilhar</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       )}
     </Screen>
@@ -361,26 +348,25 @@ const styles = StyleSheet.create({
   },
 
   actions: {
-  flexDirection: "row",
-  gap: 10,
-  marginTop: 4,
-},
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
 
-actionButton: {
-  ...card3D,
-  flex: 1,
-  backgroundColor: colors.card,
-  borderRadius: 18,
-  minHeight: 75,
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 6,
-},
+  actionButton: {
+    ...card3D,
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    minHeight: 75,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
 
-actionText: {
-  fontFamily: fonts.medium,
-  fontSize: 12,
-  color: colors.text,
-},
-
+  actionText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.text,
+  },
 });
