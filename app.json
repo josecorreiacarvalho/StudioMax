@@ -4,7 +4,7 @@
     "slug": "StudioMax",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/studiomax-icone.png",
+    "icon": "./assets/images/studiomax-icon.png",
     "scheme": "studiomax",
     "userInterfaceStyle": "light",
     "android": {
@@ -12,13 +12,13 @@
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/images/studiomax-icone.png"
+        "foregroundImage": "./assets/images/studiomax-icon.png"
       },
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/studiomax-icone.png"
+      "favicon": "./assets/images/studiomax-icon.png"
     },
     "plugins": [
       "expo-router",
