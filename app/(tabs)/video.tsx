@@ -33,6 +33,7 @@ export default function VideoScreen() {
             {
               title: "Juntar Vídeos",
               icon: "link-outline",
+              onPress: () => router.push("/juntar-videos"),
             },
             {
               title: "Extrair Áudio",

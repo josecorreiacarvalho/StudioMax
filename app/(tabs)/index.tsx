@@ -98,7 +98,7 @@ export default function HomeScreen() {
           {
             title: "Juntar Vídeos",
             icon: "link-outline",
-            onPress: abrirVideo,
+            onPress: () => router.push("/juntar-videos"),
           },
           {
             title: "Extrair Áudio",

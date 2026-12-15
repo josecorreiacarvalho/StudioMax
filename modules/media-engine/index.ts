@@ -7,10 +7,21 @@ export type ArquivoSelecionado = {
   name: string;
 };
 
+export type TipoArquivo =
+  | "video/*"
+  | "audio/*"
+  | "image/*";
+
 export async function selecionarArquivo(
-  tipo: "video/*" | "audio/*" | "image/*",
+  tipo: TipoArquivo,
 ): Promise<ArquivoSelecionado | null> {
   return await MediaEngine.selecionarArquivo(tipo);
+}
+
+export async function selecionarArquivos(
+  tipo: TipoArquivo,
+): Promise<ArquivoSelecionado[]> {
+  return await MediaEngine.selecionarArquivos(tipo);
 }
 
 export async function cortarVideo(
@@ -18,5 +29,15 @@ export async function cortarVideo(
   inicio: number,
   fim: number,
 ): Promise<string> {
-  return await MediaEngine.cortarVideo(uri, inicio, fim);
+  return await MediaEngine.cortarVideo(
+    uri,
+    inicio,
+    fim,
+  );
+}
+
+export async function juntarVideos(
+  uris: string[],
+): Promise<string> {
+  return await MediaEngine.juntarVideos(uris);
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   ActivityIndicator,
   StyleSheet,
   Text,
+  ScrollView,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -15,13 +15,43 @@ import Screen from "../components/Screen";
 import { colors, fonts, card3D } from "../lib/theme";
 import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
+import StudioAlert from "../components/StudioAlert";
 
-import Slider from "@react-native-community/slider";
+import VideoTimeline from "../components/VideoTimeline";
 import { cortarVideo, selecionarArquivo } from "../modules/media-engine";
 import { useEvent } from "expo";
 
 export default function CortarVideoScreen() {
   const router = useRouter();
+  const [alerta, setAlerta] = useState<{
+    visivel: boolean;
+    titulo: string;
+    mensagem: string;
+    tipo: "sucesso" | "erro" | "atencao" | "info";
+  }>({
+    visivel: false,
+    titulo: "",
+    mensagem: "",
+    tipo: "info",
+  });
+
+  function mostrarAlerta(titulo: string, mensagem: string) {
+    const tipo =
+      titulo === "Sucesso"
+        ? "sucesso"
+        : titulo === "Erro"
+          ? "erro"
+          : titulo === "Atenção"
+            ? "atencao"
+            : "info";
+
+    setAlerta({
+      visivel: true,
+      titulo,
+      mensagem,
+      tipo,
+    });
+  }
 
   const [nome, setNome] = useState("");
   const [uri, setUri] = useState<string | null>(null);
@@ -49,7 +79,36 @@ export default function CortarVideoScreen() {
 
     return () => subscription.remove();
   }, [player]);
+  useEffect(() => {
+    if (!uri || fim <= inicio) return;
 
+    const subscription = player.addListener("timeUpdate", ({ currentTime }) => {
+      if (currentTime >= fim) {
+        player.pause();
+        player.currentTime = inicio;
+      } else if (currentTime < inicio) {
+        player.currentTime = inicio;
+      }
+    });
+
+    return () => subscription.remove();
+  }, [player, uri, inicio, fim]);
+
+  useEffect(() => {
+    const subscription = player.addListener(
+      "playingChange",
+      ({ isPlaying }) => {
+        if (
+          isPlaying &&
+          (player.currentTime < inicio || player.currentTime >= fim)
+        ) {
+          player.currentTime = inicio;
+        }
+      },
+    );
+
+    return () => subscription.remove();
+  }, [player, inicio, fim]);
   async function selecionarVideo() {
     try {
       const arquivo = await selecionarArquivo("video/*");
@@ -62,7 +121,7 @@ export default function CortarVideoScreen() {
       setNome(arquivo.name);
       setUri(arquivo.uri);
     } catch (erro) {
-      Alert.alert(
+      mostrarAlerta(
         "Atenção",
         erro instanceof Error
           ? erro.message
@@ -75,7 +134,7 @@ export default function CortarVideoScreen() {
     if (!uri || processando) return;
 
     if (fim <= inicio) {
-      Alert.alert("Atenção", "Selecione um intervalo válido.");
+      mostrarAlerta("Atenção", "Selecione um intervalo válido.");
       return;
     }
 
@@ -88,9 +147,9 @@ export default function CortarVideoScreen() {
 
       setVideoExportado(resultado);
 
-      Alert.alert("Sucesso", "Vídeo cortado com sucesso!");
+      mostrarAlerta("Sucesso", "Vídeo cortado com sucesso!");
     } catch (erro) {
-      Alert.alert(
+      mostrarAlerta(
         "Erro",
         erro instanceof Error
           ? erro.message
@@ -108,15 +167,15 @@ export default function CortarVideoScreen() {
       const permissao = await MediaLibrary.requestPermissionsAsync();
 
       if (!permissao.granted) {
-        Alert.alert("Atenção", "Permita o acesso à galeria.");
+        mostrarAlerta("Atenção", "Permita o acesso à galeria.");
         return;
       }
 
       await MediaLibrary.saveToLibraryAsync(videoExportado);
 
-      Alert.alert("Sucesso", "Vídeo salvo na galeria!");
+      mostrarAlerta("Sucesso", "Vídeo salvo na galeria!");
     } catch {
-      Alert.alert("Erro", "Não foi possível salvar o vídeo.");
+      mostrarAlerta("Erro", "Não foi possível salvar o vídeo.");
     }
   }
 
@@ -125,7 +184,7 @@ export default function CortarVideoScreen() {
 
     try {
       if (!(await Sharing.isAvailableAsync())) {
-        Alert.alert("Atenção", "Compartilhamento indisponível.");
+        mostrarAlerta("Atenção", "Compartilhamento indisponível.");
         return;
       }
 
@@ -134,12 +193,12 @@ export default function CortarVideoScreen() {
         dialogTitle: "Compartilhar vídeo",
       });
     } catch {
-      Alert.alert("Erro", "Não foi possível compartilhar o vídeo.");
+      mostrarAlerta("Erro", "Não foi possível compartilhar o vídeo.");
     }
   }
 
   return (
-    <Screen>
+    <Screen scroll={false}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.back} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
@@ -147,119 +206,118 @@ export default function CortarVideoScreen() {
 
         <Text style={styles.title}>Cortar Vídeo</Text>
       </View>
-
-      <TouchableOpacity
-        style={styles.selectCard}
-        activeOpacity={0.8}
-        onPress={selecionarVideo}
+      <ScrollView
+        style={{
+          flex: 1,
+          marginTop: -8,
+          marginBottom: -65,
+        }}
+        contentContainerStyle={{
+          gap: 12,
+          paddingBottom: 15,
+        }}
+        showsVerticalScrollIndicator={false}
       >
-        <Ionicons name="videocam-outline" size={42} color={colors.primary} />
-
-        <Text style={styles.selectTitle}>
-          {uri ? "Trocar vídeo" : "Selecionar vídeo"}
-        </Text>
-
-        <Text style={styles.description}>Escolha um vídeo do dispositivo</Text>
-      </TouchableOpacity>
-
-      {uri && (
-        <View style={styles.editorCard}>
-          <Text style={styles.fileName} numberOfLines={2}>
-            {nome}
-          </Text>
-
-          <VideoView
-            player={player}
-            style={styles.video}
-            nativeControls
-            contentFit="contain"
-          />
-          <Text style={styles.fileName}>Início: {inicio.toFixed(1)} s</Text>
-
-          <Slider
-            minimumValue={0}
-            maximumValue={fim}
-            value={inicio}
-            step={0.1}
-            minimumTrackTintColor={colors.primary}
-            maximumTrackTintColor="#94A3B8"
-            thumbTintColor={colors.primary}
-            onValueChange={(valor) => {
-              setInicio(valor);
-              player.currentTime = valor;
-            }}
-          />
-
-          <Text style={styles.fileName}>Fim: {fim.toFixed(1)} s</Text>
-
-          <Slider
-            minimumValue={inicio}
-            maximumValue={player.duration || 0}
-            value={fim}
-            step={0.1}
-            minimumTrackTintColor={colors.primary}
-            maximumTrackTintColor="#94A3B8"
-            thumbTintColor={colors.primary}
-            onValueChange={(valor) => {
-              setFim(valor);
-              player.currentTime = valor;
-            }}
-          />
-
-          <Text style={styles.fileName}>
-            Posição atual: {currentTime.toFixed(1)} s
-          </Text>
+        <TouchableOpacity
+          style={styles.selectCard}
+          activeOpacity={0.8}
+          onPress={selecionarVideo}
+        >
+          <Ionicons name="videocam-outline" size={42} color={colors.primary} />
 
           <Text style={styles.selectTitle}>
-            Duração selecionada: {(fim - inicio).toFixed(1)} s
+            {uri ? "Trocar vídeo" : "Selecionar vídeo"}
           </Text>
-          <TouchableOpacity
-            style={[styles.exportButton, processando && { opacity: 0.6 }]}
-            activeOpacity={0.8}
-            disabled={processando}
-            onPress={exportarVideo}
-          >
-            {processando ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : (
-              <Ionicons name="cut-outline" size={24} color="#FFFFFF" />
-            )}
 
-            <Text style={styles.exportText}>
-              {processando ? "Processando vídeo..." : "Cortar e exportar vídeo"}
+          <Text style={styles.description}>
+            Escolha um vídeo do dispositivo
+          </Text>
+        </TouchableOpacity>
+
+        {uri && (
+          <View style={styles.editorCard}>
+            <Text style={styles.fileName} numberOfLines={2}>
+              {nome}
             </Text>
-          </TouchableOpacity>
-          {videoExportado && (
-            <View style={styles.actions}>
-              <TouchableOpacity
-                style={styles.actionButton}
-                onPress={salvarVideo}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="download-outline"
-                  size={25}
-                  color={colors.primary}
-                />
-                <Text style={styles.actionText}>Salvar vídeo</Text>
-              </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.actionButton}
-                onPress={compartilharVideo}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="share-social-outline"
-                  size={25}
-                  color={colors.primary}
-                />
-                <Text style={styles.actionText}>Compartilhar</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      )}
+            <VideoView
+              player={player}
+              style={styles.video}
+              nativeControls
+              contentFit="contain"
+            />
+            <VideoTimeline
+              player={player}
+              duracao={player.duration || 0}
+              inicio={inicio}
+              fim={fim}
+              posicao={currentTime}
+              onInicioChange={setInicio}
+              onFimChange={setFim}
+            />
+            <TouchableOpacity
+              style={[styles.exportButton, processando && { opacity: 0.6 }]}
+              activeOpacity={0.8}
+              disabled={processando}
+              onPress={exportarVideo}
+            >
+              {processando ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Ionicons name="cut-outline" size={24} color="#FFFFFF" />
+              )}
+
+              <Text style={styles.exportText}>
+                {processando
+                  ? "Processando vídeo..."
+                  : "Cortar e exportar vídeo"}
+              </Text>
+            </TouchableOpacity>
+            {videoExportado && (
+              <View style={styles.actions}>
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  onPress={salvarVideo}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name="download-outline"
+                    size={25}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.actionText}>Salvar vídeo</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.actionButton}
+                  onPress={compartilharVideo}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name="share-social-outline"
+                    size={25}
+                    color={colors.primary}
+                  />
+                  <Text style={styles.actionText}>Compartilhar</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      <StudioAlert
+        visivel={alerta.visivel}
+        titulo={alerta.titulo}
+        mensagem={alerta.mensagem}
+        tipo={alerta.tipo}
+        onFechar={() =>
+          setAlerta((anterior) => ({
+            ...anterior,
+            visivel: false,
+          }))
+        }
+      />
     </Screen>
   );
 }

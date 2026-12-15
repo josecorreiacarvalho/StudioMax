@@ -1,0 +1,651 @@
+import { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+} from "react-native";
+import { useRouter } from "expo-router";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useVideoPlayer, VideoView } from "expo-video";
+import * as MediaLibrary from "expo-media-library/legacy";
+import * as Sharing from "expo-sharing";
+
+import Screen from "../components/Screen";
+import StudioAlert from "../components/StudioAlert";
+import VideoPreviewItem from "../components/VideoPreviewItem";
+import { colors, fonts, card3D } from "../lib/theme";
+
+import {
+  selecionarArquivos,
+  juntarVideos,
+  type ArquivoSelecionado,
+} from "../modules/media-engine";
+
+export default function JuntarVideosScreen() {
+  const router = useRouter();
+
+  const [videos, setVideos] = useState<ArquivoSelecionado[]>([]);
+  const [processando, setProcessando] = useState(false);
+  const [videoExportado, setVideoExportado] = useState<string | null>(null);
+
+  const player = useVideoPlayer(videoExportado);
+  const [previaAtiva, setPreviaAtiva] = useState(false);
+  const [indicePrevia, setIndicePrevia] = useState(0);
+
+  const playerPrevia = useVideoPlayer(null);
+
+  useEffect(() => {
+    if (!previaAtiva) return;
+
+    const subscription = playerPrevia.addListener("playToEnd", () => {
+      if (indicePrevia < videos.length - 1) {
+        setIndicePrevia((anterior) => anterior + 1);
+      } else {
+        setPreviaAtiva(false);
+        setIndicePrevia(0);
+      }
+    });
+
+    return () => subscription.remove();
+  }, [playerPrevia, previaAtiva, indicePrevia, videos.length]);
+
+  useEffect(() => {
+    if (!previaAtiva) return;
+
+    const video = videos[indicePrevia];
+
+    if (!video) return;
+
+    let ativo = true;
+
+    async function reproduzir() {
+      try {
+        await playerPrevia.replaceAsync(video.uri);
+
+        if (ativo) {
+          playerPrevia.play();
+        }
+      } catch {
+        if (ativo) {
+          setPreviaAtiva(false);
+          mostrarAlerta("Erro", "Não foi possível reproduzir a prévia.");
+        }
+      }
+    }
+
+    void reproduzir();
+
+    return () => {
+      ativo = false;
+      playerPrevia.pause();
+    };
+  }, [playerPrevia, previaAtiva, indicePrevia, videos]);
+
+  function pararPrevia() {
+    playerPrevia.pause();
+    setPreviaAtiva(false);
+    setIndicePrevia(0);
+  }
+
+  function iniciarPrevia() {
+    if (!videos.length) return;
+
+    player.pause();
+    setIndicePrevia(0);
+    setPreviaAtiva(true);
+  }
+
+  const [alerta, setAlerta] = useState<{
+    visivel: boolean;
+    titulo: string;
+    mensagem: string;
+    tipo: "sucesso" | "erro" | "atencao" | "info";
+  }>({
+    visivel: false,
+    titulo: "",
+    mensagem: "",
+    tipo: "info",
+  });
+
+  function mostrarAlerta(titulo: string, mensagem: string) {
+    const tipo =
+      titulo === "Sucesso"
+        ? "sucesso"
+        : titulo === "Erro"
+          ? "erro"
+          : titulo === "Atenção"
+            ? "atencao"
+            : "info";
+
+    setAlerta({
+      visivel: true,
+      titulo,
+      mensagem,
+      tipo,
+    });
+  }
+
+  async function adicionarVideos() {
+    try {
+      const arquivos = await selecionarArquivos("video/*");
+
+      if (!arquivos.length) return;
+
+      player.pause();
+      setVideoExportado(null);
+
+      setVideos((anteriores) => [
+        ...anteriores,
+        ...arquivos.filter(
+          (arquivo) => !anteriores.some((video) => video.uri === arquivo.uri),
+        ),
+      ]);
+    } catch (erro) {
+      mostrarAlerta(
+        "Erro",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível selecionar os vídeos.",
+      );
+    }
+  }
+
+  function removerVideo(index: number) {
+    player.pause();
+    setVideoExportado(null);
+
+    setVideos((anteriores) => anteriores.filter((_, i) => i !== index));
+  }
+
+  function moverVideo(index: number, direcao: number) {
+    const destino = index + direcao;
+
+    if (destino < 0 || destino >= videos.length) return;
+
+    player.pause();
+    setVideoExportado(null);
+
+    setVideos((anteriores) => {
+      const lista = [...anteriores];
+
+      [lista[index], lista[destino]] = [lista[destino], lista[index]];
+
+      return lista;
+    });
+  }
+
+  async function exportarVideos() {
+    if (processando) return;
+
+    if (videos.length < 2) {
+      mostrarAlerta("Atenção", "Selecione pelo menos dois vídeos.");
+      return;
+    }
+
+    try {
+      player.pause();
+      setProcessando(true);
+      setVideoExportado(null);
+
+      const resultado = await juntarVideos(videos.map((video) => video.uri));
+
+      setVideoExportado(resultado);
+
+      mostrarAlerta("Sucesso", "Vídeos unidos com sucesso!");
+    } catch (erro) {
+      mostrarAlerta(
+        "Erro",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível juntar os vídeos.",
+      );
+    } finally {
+      setProcessando(false);
+    }
+  }
+
+  async function salvarVideo() {
+    if (!videoExportado) return;
+
+    try {
+      const permissao = await MediaLibrary.requestPermissionsAsync();
+
+      if (!permissao.granted) {
+        mostrarAlerta("Atenção", "Permita o acesso à galeria.");
+        return;
+      }
+
+      await MediaLibrary.saveToLibraryAsync(videoExportado);
+
+      mostrarAlerta("Sucesso", "Vídeo salvo na galeria!");
+    } catch {
+      mostrarAlerta("Erro", "Não foi possível salvar o vídeo.");
+    }
+  }
+
+  async function compartilharVideo() {
+    if (!videoExportado) return;
+
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        mostrarAlerta("Atenção", "Compartilhamento indisponível.");
+        return;
+      }
+
+      await Sharing.shareAsync(videoExportado, {
+        mimeType: "video/mp4",
+        dialogTitle: "Compartilhar vídeo",
+      });
+    } catch {
+      mostrarAlerta("Erro", "Não foi possível compartilhar o vídeo.");
+    }
+  }
+
+  return (
+    <Screen scroll={false}>
+      <View style={styles.header}>
+        <TouchableOpacity style={styles.back} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+        </TouchableOpacity>
+
+        <Text style={styles.title}>Juntar Vídeos</Text>
+      </View>
+
+      <ScrollView
+        style={{
+          flex: 1,
+          marginTop: -8,
+          marginBottom: -65,
+        }}
+        contentContainerStyle={{
+          gap: 12,
+          paddingBottom: 15,
+        }}
+        showsVerticalScrollIndicator={false}
+      >
+        <TouchableOpacity
+          style={styles.selectCard}
+          activeOpacity={0.8}
+          onPress={adicionarVideos}
+          disabled={processando}
+        >
+          <Ionicons
+            name="add-circle-outline"
+            size={42}
+            color={colors.primary}
+          />
+
+          <Text style={styles.selectTitle}>Adicionar vídeos</Text>
+
+          <Text style={styles.description}>
+            Selecione os vídeos pelo Archive
+          </Text>
+        </TouchableOpacity>
+
+        {videos.length > 0 && (
+          <View style={styles.editorCard}>
+            <Text style={styles.sectionTitle}>
+              Vídeos selecionados ({videos.length})
+            </Text>
+
+            <Text style={styles.description}>
+              Organize os vídeos na ordem desejada
+            </Text>
+
+            {videos.map((video, index) => (
+              <View key={video.uri} style={styles.videoCard}>
+                <View style={styles.numero}>
+                  <Text style={styles.numeroTexto}>{index + 1}</Text>
+                </View>
+
+                <VideoPreviewItem uri={video.uri} />
+
+                <View style={styles.videoInfo}>
+                  <Text style={styles.fileName} numberOfLines={2}>
+                    {video.name}
+                  </Text>
+                </View>
+
+                <View style={styles.controls}>
+                  <TouchableOpacity
+                    disabled={index === 0 || processando}
+                    onPress={() => moverVideo(index, -1)}
+                    style={{
+                      opacity: index === 0 ? 0.3 : 1,
+                    }}
+                  >
+                    <Ionicons
+                      name="chevron-up-circle"
+                      size={26}
+                      color={colors.primary}
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    disabled={index === videos.length - 1 || processando}
+                    onPress={() => moverVideo(index, 1)}
+                    style={{
+                      opacity: index === videos.length - 1 ? 0.3 : 1,
+                    }}
+                  >
+                    <Ionicons
+                      name="chevron-down-circle"
+                      size={26}
+                      color={colors.primary}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  disabled={processando}
+                  onPress={() => removerVideo(index)}
+                  style={styles.removeButton}
+                >
+                  <Ionicons name="trash-outline" size={24} color="#DC2626" />
+                </TouchableOpacity>
+              </View>
+            ))}
+
+            <TouchableOpacity
+              style={[
+                styles.exportButton,
+                (processando || videos.length < 2) && {
+                  opacity: 0.6,
+                },
+              ]}
+              disabled={processando || videos.length < 2}
+              activeOpacity={0.8}
+              onPress={exportarVideos}
+            >
+              {processando ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Ionicons name="link-outline" size={25} color="#FFFFFF" />
+              )}
+
+              <Text style={styles.exportText}>
+                {processando
+                  ? "Juntando vídeos..."
+                  : "Juntar e exportar vídeos"}
+              </Text>
+              {previaAtiva && (
+                <View style={styles.previaCard}>
+                  <Text style={styles.sectionTitle}>Prévia da sequência</Text>
+
+                  <VideoView
+                    player={playerPrevia}
+                    style={styles.video}
+                    nativeControls
+                    contentFit="contain"
+                  />
+
+                  <Text style={styles.description}>
+                    Vídeo {indicePrevia + 1} de {videos.length}
+                  </Text>
+
+                  <Text style={styles.fileName} numberOfLines={2}>
+                    {videos[indicePrevia]?.name}
+                  </Text>
+                </View>
+              )}
+
+              <TouchableOpacity
+                style={styles.previaButton}
+                activeOpacity={0.8}
+                disabled={processando}
+                onPress={previaAtiva ? pararPrevia : iniciarPrevia}
+              >
+                <Ionicons
+                  name={
+                    previaAtiva ? "stop-circle-outline" : "play-circle-outline"
+                  }
+                  size={27}
+                  color={colors.primary}
+                />
+
+                <Text style={styles.previaTexto}>
+                  {previaAtiva ? "Encerrar prévia" : "Visualizar sequência"}
+                </Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {videoExportado && (
+          <View style={styles.editorCard}>
+            <Text style={styles.sectionTitle}>Vídeo finalizado</Text>
+
+            <VideoView
+              player={player}
+              style={styles.video}
+              nativeControls
+              contentFit="contain"
+            />
+
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={salvarVideo}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="download-outline"
+                  size={26}
+                  color={colors.primary}
+                />
+
+                <Text style={styles.actionText}>Salvar vídeo</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.actionButton}
+                onPress={compartilharVideo}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="share-social-outline"
+                  size={26}
+                  color={colors.primary}
+                />
+
+                <Text style={styles.actionText}>Compartilhar</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </ScrollView>
+
+      <StudioAlert
+        visivel={alerta.visivel}
+        titulo={alerta.titulo}
+        mensagem={alerta.mensagem}
+        tipo={alerta.tipo}
+        onFechar={() =>
+          setAlerta((anterior) => ({
+            ...anterior,
+            visivel: false,
+          }))
+        }
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 65,
+    gap: 12,
+  },
+
+  back: {
+    width: 42,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  title: {
+    fontFamily: fonts.bold,
+    fontSize: 23,
+    color: "#FFFFFF",
+  },
+
+  selectCard: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    padding: 22,
+    alignItems: "center",
+    gap: 8,
+  },
+
+  selectTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.text,
+  },
+
+  description: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    color: colors.muted,
+    textAlign: "center",
+  },
+
+  editorCard: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    padding: 12,
+    gap: 12,
+  },
+
+  sectionTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.text,
+    textAlign: "center",
+  },
+
+  videoCard: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    padding: 10,
+    minHeight: 85,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  numero: {
+    width: 25,
+    height: 25,
+    borderRadius: 13,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  numeroTexto: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    color: "#FFFFFF",
+  },
+
+  videoInfo: {
+    flex: 1,
+  },
+
+  fileName: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.text,
+  },
+
+  controls: {
+    gap: 4,
+    alignItems: "center",
+  },
+
+  removeButton: {
+    padding: 5,
+  },
+
+  exportButton: {
+    ...card3D,
+    backgroundColor: colors.primary,
+    borderRadius: 18,
+    minHeight: 55,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    marginTop: 8,
+  },
+
+  exportText: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: "#FFFFFF",
+  },
+
+  video: {
+    width: "100%",
+    aspectRatio: 16 / 9,
+    backgroundColor: "#000000",
+    borderRadius: 16,
+  },
+
+  actions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+
+  actionButton: {
+    ...card3D,
+    flex: 1,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    minHeight: 75,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+
+  actionText: {
+    fontFamily: fonts.medium,
+    fontSize: 12,
+    color: colors.text,
+  },
+
+  previaCard: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 12,
+    gap: 10,
+  },
+
+  previaButton: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    minHeight: 55,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+  },
+
+  previaTexto: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+  },
+});
