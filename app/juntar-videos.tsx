@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -26,6 +26,7 @@ import {
 
 export default function JuntarVideosScreen() {
   const router = useRouter();
+  const listaRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const [videos, setVideos] = useState<ArquivoSelecionado[]>([]);
   const [processando, setProcessando] = useState(false);
@@ -84,6 +85,12 @@ export default function JuntarVideosScreen() {
     };
   }, [playerPrevia, previaAtiva, indicePrevia, videos]);
 
+  useEffect(() => {
+    if (previaAtiva || videoExportado) {
+      listaRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [previaAtiva, videoExportado]);
+
   function pararPrevia() {
     playerPrevia.pause();
     setPreviaAtiva(false);
@@ -134,6 +141,7 @@ export default function JuntarVideosScreen() {
 
       if (!arquivos.length) return;
 
+      pararPrevia();
       player.pause();
       setVideoExportado(null);
 
@@ -154,6 +162,7 @@ export default function JuntarVideosScreen() {
   }
 
   function removerVideo(index: number) {
+    pararPrevia();
     player.pause();
     setVideoExportado(null);
 
@@ -165,6 +174,7 @@ export default function JuntarVideosScreen() {
 
     if (destino < 0 || destino >= videos.length) return;
 
+    pararPrevia();
     player.pause();
     setVideoExportado(null);
 
@@ -186,6 +196,7 @@ export default function JuntarVideosScreen() {
     }
 
     try {
+      pararPrevia();
       player.pause();
       setProcessando(true);
       setVideoExportado(null);
@@ -245,7 +256,7 @@ export default function JuntarVideosScreen() {
   }
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} comBarra={false}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.back} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
@@ -254,144 +265,165 @@ export default function JuntarVideosScreen() {
         <Text style={styles.title}>Juntar Vídeos</Text>
       </View>
 
-      <ScrollView
-        style={{
-          flex: 1,
-          marginTop: -8,
-          marginBottom: -65,
-        }}
-        contentContainerStyle={{
-          gap: 12,
-          paddingBottom: 15,
-        }}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.layout}>
         <TouchableOpacity
-          style={styles.selectCard}
+          style={[
+            styles.selectCard,
+            videos.length > 0 && {
+              height: 75,
+              padding: 8,
+            },
+          ]}
           activeOpacity={0.8}
           onPress={adicionarVideos}
           disabled={processando}
         >
           <Ionicons
             name="add-circle-outline"
-            size={42}
+            size={32}
             color={colors.primary}
           />
 
           <Text style={styles.selectTitle}>Adicionar vídeos</Text>
-
-          <Text style={styles.description}>
-            Selecione os vídeos pelo Archive
-          </Text>
         </TouchableOpacity>
 
         {videos.length > 0 && (
-          <View style={styles.editorCard}>
-            <Text style={styles.sectionTitle}>
-              Vídeos selecionados ({videos.length})
-            </Text>
-
-            <Text style={styles.description}>
-              Organize os vídeos na ordem desejada
-            </Text>
-
-            {videos.map((video, index) => (
-              <View key={video.uri} style={styles.videoCard}>
-                <View style={styles.numero}>
-                  <Text style={styles.numeroTexto}>{index + 1}</Text>
-                </View>
-
-                <VideoPreviewItem uri={video.uri} />
-
-                <View style={styles.videoInfo}>
-                  <Text style={styles.fileName} numberOfLines={2}>
-                    {video.name}
-                  </Text>
-                </View>
-
-                <View style={styles.controls}>
-                  <TouchableOpacity
-                    disabled={index === 0 || processando}
-                    onPress={() => moverVideo(index, -1)}
-                    style={{
-                      opacity: index === 0 ? 0.3 : 1,
-                    }}
-                  >
-                    <Ionicons
-                      name="chevron-up-circle"
-                      size={26}
-                      color={colors.primary}
-                    />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    disabled={index === videos.length - 1 || processando}
-                    onPress={() => moverVideo(index, 1)}
-                    style={{
-                      opacity: index === videos.length - 1 ? 0.3 : 1,
-                    }}
-                  >
-                    <Ionicons
-                      name="chevron-down-circle"
-                      size={26}
-                      color={colors.primary}
-                    />
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity
-                  disabled={processando}
-                  onPress={() => removerVideo(index)}
-                  style={styles.removeButton}
-                >
-                  <Ionicons name="trash-outline" size={24} color="#DC2626" />
-                </TouchableOpacity>
-              </View>
-            ))}
-
-            <TouchableOpacity
-              style={[
-                styles.exportButton,
-                (processando || videos.length < 2) && {
-                  opacity: 0.6,
-                },
-              ]}
-              disabled={processando || videos.length < 2}
-              activeOpacity={0.8}
-              onPress={exportarVideos}
-            >
-              {processando ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <Ionicons name="link-outline" size={25} color="#FFFFFF" />
-              )}
-
-              <Text style={styles.exportText}>
-                {processando
-                  ? "Juntando vídeos..."
-                  : "Juntar e exportar vídeos"}
+          <>
+            <View style={[styles.editorCard, styles.listaCard]}>
+              <Text style={styles.sectionTitle}>
+                Vídeos selecionados ({videos.length})
               </Text>
-              {previaAtiva && (
-                <View style={styles.previaCard}>
-                  <Text style={styles.sectionTitle}>Prévia da sequência</Text>
 
-                  <VideoView
-                    player={playerPrevia}
-                    style={styles.video}
-                    nativeControls
-                    contentFit="contain"
-                  />
+              <Text style={styles.description}>
+                Organize os vídeos na ordem desejada
+              </Text>
 
-                  <Text style={styles.description}>
-                    Vídeo {indicePrevia + 1} de {videos.length}
-                  </Text>
+              <ScrollView
+                ref={listaRef}
+                style={styles.listaScroll}
+                contentContainerStyle={styles.listaConteudo}
+                showsVerticalScrollIndicator
+              >
+                {previaAtiva && (
+                  <View style={styles.previaCard}>
+                    <Text style={styles.sectionTitle}>Prévia da sequência</Text>
 
-                  <Text style={styles.fileName} numberOfLines={2}>
-                    {videos[indicePrevia]?.name}
-                  </Text>
-                </View>
-              )}
+                    <VideoView
+                      player={playerPrevia}
+                      style={styles.video}
+                      nativeControls
+                      contentFit="contain"
+                    />
 
+                    <Text style={styles.description}>
+                      Vídeo {indicePrevia + 1} de {videos.length}
+                    </Text>
+
+                    <Text style={styles.fileName} numberOfLines={2}>
+                      {videos[indicePrevia]?.name}
+                    </Text>
+                  </View>
+                )}
+
+                {videoExportado && (
+                  <View style={styles.editorCard}>
+                    <Text style={styles.sectionTitle}>Vídeo finalizado</Text>
+
+                    <VideoView
+                      player={player}
+                      style={styles.video}
+                      nativeControls
+                      contentFit="contain"
+                    />
+
+                    <View style={styles.actions}>
+                      <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={salvarVideo}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name="download-outline"
+                          size={26}
+                          color={colors.primary}
+                        />
+
+                        <Text style={styles.actionText}>Salvar vídeo</Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        style={styles.actionButton}
+                        onPress={compartilharVideo}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons
+                          name="share-social-outline"
+                          size={26}
+                          color={colors.primary}
+                        />
+
+                        <Text style={styles.actionText}>Compartilhar</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+                {videos.map((video, index) => (
+                  <View key={video.uri} style={styles.videoCard}>
+                    <View style={styles.numero}>
+                      <Text style={styles.numeroTexto}>{index + 1}</Text>
+                    </View>
+
+                    <VideoPreviewItem uri={video.uri} />
+
+                    <View style={styles.videoInfo}>
+                      <Text style={styles.fileName} numberOfLines={2}>
+                        {video.name}
+                      </Text>
+                    </View>
+
+                    <View style={styles.controls}>
+                      <TouchableOpacity
+                        disabled={index === 0 || processando}
+                        onPress={() => moverVideo(index, -1)}
+                        style={{
+                          opacity: index === 0 ? 0.3 : 1,
+                        }}
+                      >
+                        <Ionicons
+                          name="chevron-up-circle"
+                          size={26}
+                          color={colors.primary}
+                        />
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        disabled={index === videos.length - 1 || processando}
+                        onPress={() => moverVideo(index, 1)}
+                        style={{
+                          opacity: index === videos.length - 1 ? 0.3 : 1,
+                        }}
+                      >
+                        <Ionicons
+                          name="chevron-down-circle"
+                          size={26}
+                          color={colors.primary}
+                        />
+                      </TouchableOpacity>
+                    </View>
+
+                    <TouchableOpacity
+                      disabled={processando}
+                      onPress={() => removerVideo(index)}
+                      style={styles.removeButton}
+                    >
+                      <Ionicons name="trash-outline" size={24} color="#DC2626" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+
+              </ScrollView>
+            </View>
+            <View style={styles.rodape}>
               <TouchableOpacity
                 style={styles.previaButton}
                 activeOpacity={0.8}
@@ -410,53 +442,34 @@ export default function JuntarVideosScreen() {
                   {previaAtiva ? "Encerrar prévia" : "Visualizar sequência"}
                 </Text>
               </TouchableOpacity>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {videoExportado && (
-          <View style={styles.editorCard}>
-            <Text style={styles.sectionTitle}>Vídeo finalizado</Text>
-
-            <VideoView
-              player={player}
-              style={styles.video}
-              nativeControls
-              contentFit="contain"
-            />
-
-            <View style={styles.actions}>
-              <TouchableOpacity
-                style={styles.actionButton}
-                onPress={salvarVideo}
-                activeOpacity={0.8}
-              >
-                <Ionicons
-                  name="download-outline"
-                  size={26}
-                  color={colors.primary}
-                />
-
-                <Text style={styles.actionText}>Salvar vídeo</Text>
-              </TouchableOpacity>
 
               <TouchableOpacity
-                style={styles.actionButton}
-                onPress={compartilharVideo}
+                style={[
+                  styles.exportButton,
+                  (processando || videos.length < 2) && {
+                    opacity: 0.6,
+                  },
+                ]}
+                disabled={processando || videos.length < 2}
                 activeOpacity={0.8}
+                onPress={exportarVideos}
               >
-                <Ionicons
-                  name="share-social-outline"
-                  size={26}
-                  color={colors.primary}
-                />
+                {processando ? (
+                  <ActivityIndicator color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="link-outline" size={25} color="#FFFFFF" />
+                )}
 
-                <Text style={styles.actionText}>Compartilhar</Text>
+                <Text style={styles.exportText}>
+                  {processando
+                    ? "Juntando vídeos..."
+                    : "Juntar e exportar vídeos"}
+                </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </>
         )}
-      </ScrollView>
+      </View>
 
       <StudioAlert
         visivel={alerta.visivel}
@@ -495,13 +508,36 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
   },
 
+  layout: {
+    flex: 1,
+    minHeight: 0,
+    marginBottom: 0,
+    gap: 8,
+    paddingBottom: 0,
+  },
+  listaCard: {
+    flex: 1,
+    minHeight: 0,
+  },
+  listaScroll: {
+    flex: 1,
+  },
+  listaConteudo: {
+    gap: 10,
+    paddingBottom: 8,
+  },
+  rodape: {
+    gap: 8,
+  },
   selectCard: {
     ...card3D,
     backgroundColor: colors.card,
     borderRadius: 24,
-    padding: 22,
+    height: 110,
+    padding: 15,
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
+    gap: 6,
   },
 
   selectTitle: {
@@ -536,8 +572,8 @@ const styles = StyleSheet.create({
     ...card3D,
     backgroundColor: colors.card,
     borderRadius: 16,
-    padding: 10,
-    minHeight: 85,
+    padding: 6,
+    minHeight: 75,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -581,12 +617,12 @@ const styles = StyleSheet.create({
     ...card3D,
     backgroundColor: colors.primary,
     borderRadius: 18,
-    minHeight: 55,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
-    marginTop: 8,
+    width: "100%",
   },
 
   exportText: {
@@ -636,11 +672,12 @@ const styles = StyleSheet.create({
     ...card3D,
     backgroundColor: colors.card,
     borderRadius: 18,
-    minHeight: 55,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 10,
+    width: "100%",
   },
 
   previaTexto: {

@@ -38,42 +38,52 @@ export default function VideoScreen() {
             {
               title: "Extrair Áudio",
               icon: "musical-note-outline",
+              onPress: () => router.push("/extrair-audio"),
             },
             {
               title: "Comprimir Vídeo",
               icon: "contract-outline",
+              onPress: () => router.push("/comprimir-video"),
             },
             {
               title: "Converter Vídeo",
               icon: "sync-outline",
+              onPress: () => router.push("/converter-video"),
             },
             {
               title: "Remover Áudio",
               icon: "volume-mute-outline",
+              onPress: () => router.push("/remover-audio"),
             },
             {
               title: "Adicionar Música",
               icon: "musical-notes-outline",
+              onPress: () => router.push("/adicionar-musica"),
             },
             {
               title: "Alterar Velocidade",
               icon: "speedometer-outline",
+              onPress: () => router.push("/alterar-velocidade"),
             },
             {
               title: "Girar Vídeo",
               icon: "refresh-outline",
+              onPress: () => router.push("/girar-video"),
             },
             {
               title: "Extrair Imagem",
               icon: "image-outline",
+              onPress: () => router.push("/extrair-imagem"),
             },
             {
               title: "Espelhar Vídeo",
               icon: "swap-horizontal-outline",
+              onPress: () => router.push("/espelhar-video"),
             },
             {
               title: "Redimensionar",
               icon: "resize-outline",
+              onPress: () => router.push("/redimensionar-video"),
             },
           ]}
         />

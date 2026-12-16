@@ -103,12 +103,12 @@ export default function HomeScreen() {
           {
             title: "Extrair Áudio",
             icon: "musical-note-outline",
-            onPress: abrirVideo,
+            onPress: () => router.push("/extrair-audio"),
           },
           {
             title: "Comprimir Vídeo",
             icon: "contract-outline",
-            onPress: abrirVideo,
+            onPress: () => router.push("/comprimir-video"),
           },
           {
             title: "Cortar Áudio",

@@ -1,25 +1,25 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  ScrollView,
   StyleSheet,
   Text,
-  ScrollView,
   TouchableOpacity,
   View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
 
-import { useVideoPlayer, VideoView } from "expo-video";
-import Screen from "../components/Screen";
-import { colors, fonts, card3D } from "../lib/theme";
 import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
+import { useVideoPlayer, VideoView } from "expo-video";
+import Screen from "../components/Screen";
 import StudioAlert from "../components/StudioAlert";
+import { card3D, colors, fonts } from "../lib/theme";
 
+import { useEvent } from "expo";
 import VideoTimeline from "../components/VideoTimeline";
 import { cortarVideo, selecionarArquivo } from "../modules/media-engine";
-import { useEvent } from "expo";
 
 export default function CortarVideoScreen() {
   const router = useRouter();
@@ -198,7 +198,7 @@ export default function CortarVideoScreen() {
   }
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} comBarra={false}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.back} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
@@ -209,28 +209,32 @@ export default function CortarVideoScreen() {
       <ScrollView
         style={{
           flex: 1,
+          minHeight: 0,
           marginTop: -8,
-          marginBottom: -65,
         }}
         contentContainerStyle={{
+          flexGrow: 1,
           gap: 12,
-          paddingBottom: 15,
+          paddingTop: 0,
+          paddingBottom: 0,
         }}
         showsVerticalScrollIndicator={false}
       >
         <TouchableOpacity
-          style={styles.selectCard}
+          style={[
+            styles.selectCard,
+            uri && {
+              height: 75,
+              padding: 8,
+            },
+          ]}
           activeOpacity={0.8}
           onPress={selecionarVideo}
         >
-          <Ionicons name="videocam-outline" size={42} color={colors.primary} />
+          <Ionicons name="videocam-outline" size={32} color={colors.primary} />
 
           <Text style={styles.selectTitle}>
             {uri ? "Trocar vídeo" : "Selecionar vídeo"}
-          </Text>
-
-          <Text style={styles.description}>
-            Escolha um vídeo do dispositivo
           </Text>
         </TouchableOpacity>
 
@@ -347,9 +351,11 @@ const styles = StyleSheet.create({
     ...card3D,
     backgroundColor: colors.card,
     borderRadius: 24,
-    padding: 22,
+    height: 110,
+    padding: 15,
     alignItems: "center",
-    gap: 8,
+    justifyContent: "center",
+    gap: 6,
   },
 
   selectTitle: {
@@ -367,6 +373,8 @@ const styles = StyleSheet.create({
 
   editorCard: {
     ...card3D,
+    flexGrow: 1,
+    justifyContent: "space-between",
     backgroundColor: colors.card,
     borderRadius: 24,
     padding: 12,
