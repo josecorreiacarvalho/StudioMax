@@ -273,249 +273,161 @@ class MediaEngineModule : Module() {
                 qualidade,
                 nome
             )
-}
-         }
-}
-AsyncFunction("comprimirVideo") {
-    uri: String,
-    nivel: String,
-    resolucao: Int ->
+        }
 
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
+        AsyncFunction("comprimirVideo") {
+            uri: String,
+            nivel: String,
+            resolucao: Int ->
 
-    VideoCompressor.comprimir(
-        context,
-        uri,
-        nivel,
-        resolucao
-    )
-}
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
 
-AsyncFunction("converterVideo") {
-    uri: String,
-    formato: String,
-    resolucao: Int,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    VideoConverter.converter(
-        context,
-        uri,
-        formato,
-        resolucao,
-        nome
-    )
-}
-
-AsyncFunction("removerAudio") {
-    uri: String,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    AudioRemover.remover(
-        context,
-        uri,
-        nome
-    )
-}
-
-AsyncFunction("adicionarMusica") {
-    videoUri: String,
-    audioUri: String,
-    volumeVideo: Double,
-    volumeMusica: Double,
-    manterAudio: Boolean,
-    repetirMusica: Boolean,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    VideoMusicAdder.adicionar(
-        context,
-        videoUri,
-        audioUri,
-        volumeVideo,
-        volumeMusica,
-        manterAudio,
-        repetirMusica,
-        nome
-    )
-}
-
-AsyncFunction("alterarVelocidade") {
-    uri: String,
-    velocidade: Double,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    VideoSpeedChanger.alterar(
-        context,
-        uri,
-        velocidade,
-        nome
-    )
-}
-
-AsyncFunction("girarVideo") {
-    uri: String,
-    angulo: Int,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    VideoRotator.girar(
-        context,
-        uri,
-        angulo,
-        nome
-    )
-}
-
-AsyncFunction("extrairImagem") {
-    uri: String,
-    tempo: Double,
-    formato: String,
-    nome: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    VideoFrameExtractor.extrair(
-        context,
-        uri,
-        tempo,
-        formato,
-        nome
-    )
-}
-
-package expo.modules.mediaengine
-
-import android.content.Context
-import android.net.Uri
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.ReturnCode
-import java.io.File
-import java.util.UUID
-
-object VideoMirror {
-
-    fun espelhar(
-        context: Context,
-        uri: String,
-        direcao: String,
-        nome: String
-    ): String {
-
-        val filtro = when (direcao) {
-            "horizontal" -> "hflip"
-            "vertical" -> "vflip"
-            else -> throw IllegalArgumentException(
-                "Direção de espelhamento inválida."
+            VideoCompressor.comprimir(
+                context,
+                uri,
+                nivel,
+                resolucao
             )
         }
 
-        val pasta = File(context.cacheDir, "studiomax")
-        pasta.mkdirs()
+        AsyncFunction("converterVideo") {
+            uri: String,
+            formato: String,
+            resolucao: Int,
+            nome: String ->
 
-        val entrada = File(
-            pasta,
-            "entrada_${UUID.randomUUID()}"
-        )
-
-        val nomeLimpo = nome
-            .replace(Regex("[^\\p{L}\\p{N} _.-]"), "_")
-            .trim()
-            .take(100)
-            .ifBlank { "video_espelhado" }
-
-        val pastaSaida = File(
-            pasta,
-            UUID.randomUUID().toString()
-        )
-
-        pastaSaida.mkdirs()
-
-        val saida = File(
-            pastaSaida,
-            "$nomeLimpo.mp4"
-        )
-
-        try {
-
-            context.contentResolver
-                .openInputStream(Uri.parse(uri))
-                ?.use { input ->
-                    entrada.outputStream().use { output ->
-                        input.copyTo(output)
-                    }
-                }
+            val context = appContext.reactContext
                 ?: throw IllegalStateException(
-                    "Não foi possível abrir o vídeo."
+                    "Contexto Android indisponível."
                 )
 
-            val argumentos = arrayOf(
-                "-y",
-                "-i", entrada.absolutePath,
-                "-map", "0:v:0",
-                "-map", "0:a:0?",
-                "-vf", "$filtro,scale=trunc(iw/2)*2:trunc(ih/2)*2",
-                "-c:v", "mpeg4",
-                "-q:v", "3",
-                "-pix_fmt", "yuv420p",
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-movflags", "+faststart",
-                saida.absolutePath
+            VideoConverter.converter(
+                context,
+                uri,
+                formato,
+                resolucao,
+                nome
             )
+        }
 
-            val sessao = FFmpegKit.executeWithArguments(
-                argumentos
+        AsyncFunction("removerAudio") {
+            uri: String,
+            nome: String ->
+
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
+
+            AudioRemover.remover(
+                context,
+                uri,
+                nome
             )
+        }
 
-            check(ReturnCode.isSuccess(sessao.returnCode)) {
-                "Não foi possível espelhar o vídeo."
-            }
+        AsyncFunction("adicionarMusica") {
+            videoUri: String,
+            audioUri: String,
+            volumeVideo: Double,
+            volumeMusica: Double,
+            manterAudio: Boolean,
+            repetirMusica: Boolean,
+            nome: String ->
 
-            check(saida.exists() && saida.length() > 0) {
-                "O vídeo espelhado não foi gerado."
-            }
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
 
-            return Uri.fromFile(saida).toString()
+            VideoMusicAdder.adicionar(
+                context,
+                videoUri,
+                audioUri,
+                volumeVideo,
+                volumeMusica,
+                manterAudio,
+                repetirMusica,
+                nome
+            )
+        }
 
-        } catch (erro: Exception) {
+        AsyncFunction("alterarVelocidade") {
+            uri: String,
+            velocidade: Double,
+            nome: String ->
 
-            saida.delete()
-            pastaSaida.delete()
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
 
-            throw erro
+            VideoSpeedChanger.alterar(
+                context,
+                uri,
+                velocidade,
+                nome
+            )
+        }
 
-        } finally {
+        AsyncFunction("girarVideo") {
+            uri: String,
+            angulo: Int,
+            nome: String ->
 
-            entrada.delete()
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
+
+            VideoRotator.girar(
+                context,
+                uri,
+                angulo,
+                nome
+            )
+        }
+
+        AsyncFunction("extrairImagem") {
+            uri: String,
+            tempo: Double,
+            formato: String,
+            nome: String ->
+
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
+
+            VideoFrameExtractor.extrair(
+                context,
+                uri,
+                tempo,
+                formato,
+                nome
+            )
+        }
+
+
+        AsyncFunction("espelharVideo") {
+            uri: String,
+            direcao: String,
+            nome: String ->
+
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
+
+            VideoMirror.espelhar(
+                context,
+                uri,
+                direcao,
+                nome
+            )
         }
     }
 }
