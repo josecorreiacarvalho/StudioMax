@@ -161,3 +161,53 @@ export async function espelharVideo(
     nome
   );
 }
+
+export type ResultadoSalvamento = {
+  uri: string;
+  nome: string;
+  pasta: string;
+  caminho: string;
+  tamanho: string;
+};
+
+export async function salvarMidia(
+  uri: string,
+  nome: string,
+  mimeType: string
+): Promise<ResultadoSalvamento> {
+  return await MediaEngine.salvarMidia(
+    uri,
+    nome,
+    mimeType
+  );
+}
+
+export type MidiaSalva = {
+  id: string;
+  uri: string;
+  nome: string;
+  tipo: "video" | "audio" | "imagem";
+  mimeType: string;
+  tamanho: string;
+  data: string;
+  pasta: string;
+  caminho: string;
+};
+
+export async function listarMidias(): Promise<MidiaSalva[]> {
+  return await MediaEngine.listarMidias();
+}
+
+export async function abrirMidia(
+  uri: string,
+  mimeType: string
+): Promise<void> {
+  await MediaEngine.abrirMidia(uri, mimeType);
+}
+
+export async function compartilharMidia(
+  uri: string,
+  mimeType: string
+): Promise<void> {
+  await MediaEngine.compartilharMidia(uri, mimeType);
+}

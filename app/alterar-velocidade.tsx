@@ -11,12 +11,11 @@ import {
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useVideoPlayer, VideoView } from "expo-video";
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 import Screen from "../components/Screen";
 import StudioAlert from "../components/StudioAlert";
 import { colors, fonts, card3D } from "../lib/theme";
-import { selecionarArquivo, alterarVelocidade } from "../modules/media-engine";
+import { salvarMidia, selecionarArquivo, alterarVelocidade } from "../modules/media-engine";
 
 type Alerta = {
   titulo: string;
@@ -30,6 +29,7 @@ export default function AlterarVelocidadeScreen() {
   const [nomeOriginal, setNomeOriginal] = useState("");
   const [nome, setNome] = useState("");
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<string | null>(null);
   const [alerta, setAlerta] = useState<Alerta | null>(null);
   const player = useVideoPlayer(uri);
@@ -108,31 +108,28 @@ export default function AlterarVelocidadeScreen() {
     }
   }
   async function salvar() {
-    if (!resultado) return;
+    if (!resultado || salvando) return;
+
+    setSalvando(true);
     try {
-      const permissao = await MediaLibrary.requestPermissionsAsync();
-      if (!permissao.granted) {
-        setAlerta({
-          titulo: "Atenção",
-          mensagem: "Permita o acesso à galeria.",
-          tipo: "atencao",
-        });
-        return;
-      }
-      await MediaLibrary.saveToLibraryAsync(resultado);
+      const arquivo = await salvarMidia(
+        resultado,
+        `${nome.trim().replace(/\.mp4$/i, "")}.mp4`,
+        "video/mp4"
+      );
+
       setAlerta({
-        titulo: "Sucesso",
-        mensagem: "Vídeo salvo na galeria!",
+        titulo: "Vídeo salvo",
+        mensagem: `Arquivo salvo em:\n${arquivo.caminho}`,
         tipo: "sucesso",
       });
     } catch (e) {
-      erro(
-        "Erro",
-        e,
-        "Não foi possível salvar o vídeo na galeria.",
-      );
+      erro("Erro", e, "Não foi possível salvar o vídeo.");
+    } finally {
+      setSalvando(false);
     }
   }
+
   async function compartilhar() {
     if (!resultado) return;
     try {
@@ -273,13 +270,19 @@ export default function AlterarVelocidadeScreen() {
               contentFit="contain"
             />
             <View style={styles.row}>
-              <TouchableOpacity style={styles.action} onPress={salvar}>
+              <TouchableOpacity
+                style={styles.action}
+                onPress={salvar}
+                disabled={salvando}
+              >
                 <Ionicons
                   name="download-outline"
                   size={26}
                   color={colors.primary}
                 />
-                <Text style={styles.optionText}>Salvar vídeo</Text>
+                <Text style={styles.optionText}>
+                  {salvando ? "Salvando..." : "Salvar vídeo"}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.action} onPress={compartilhar}>
                 <Ionicons

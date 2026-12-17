@@ -10,7 +10,6 @@ import {
   View,
 } from "react-native";
 
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 import { useVideoPlayer, VideoView } from "expo-video";
 import Screen from "../components/Screen";
@@ -19,7 +18,11 @@ import { card3D, colors, fonts } from "../lib/theme";
 
 import { useEvent } from "expo";
 import VideoTimeline from "../components/VideoTimeline";
-import { cortarVideo, selecionarArquivo } from "../modules/media-engine";
+import {
+  cortarVideo,
+  salvarMidia,
+  selecionarArquivo,
+} from "../modules/media-engine";
 
 export default function CortarVideoScreen() {
   const router = useRouter();
@@ -70,6 +73,7 @@ export default function CortarVideoScreen() {
   const [inicio, setInicio] = useState(0);
   const [fim, setFim] = useState(0);
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [videoExportado, setVideoExportado] = useState<string | null>(null);
   useEffect(() => {
     const subscription = player.addListener("sourceLoad", ({ duration }) => {
@@ -161,21 +165,31 @@ export default function CortarVideoScreen() {
   }
 
   async function salvarVideo() {
-    if (!videoExportado) return;
+    if (!videoExportado || salvando) return;
 
     try {
-      const permissao = await MediaLibrary.requestPermissionsAsync();
+      setSalvando(true);
 
-      if (!permissao.granted) {
-        mostrarAlerta("Atenção", "Permita o acesso à galeria.");
-        return;
-      }
+      const nomeBase = nome.replace(/\.[^.]+$/, "").trim() || "video";
+      const resultado = await salvarMidia(
+        videoExportado,
+        `${nomeBase}_cortado.mp4`,
+        "video/mp4",
+      );
 
-      await MediaLibrary.saveToLibraryAsync(videoExportado);
-
-      mostrarAlerta("Sucesso", "Vídeo salvo na galeria!");
-    } catch {
-      mostrarAlerta("Erro", "Não foi possível salvar o vídeo.");
+      mostrarAlerta(
+        "Sucesso",
+        `Vídeo salvo com sucesso!\n\n${resultado.caminho}`,
+      );
+    } catch (erro) {
+      mostrarAlerta(
+        "Erro",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o vídeo.",
+      );
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -282,6 +296,7 @@ export default function CortarVideoScreen() {
                 <TouchableOpacity
                   style={styles.actionButton}
                   onPress={salvarVideo}
+                  disabled={salvando}
                   activeOpacity={0.8}
                 >
                   <Ionicons
@@ -289,7 +304,9 @@ export default function CortarVideoScreen() {
                     size={25}
                     color={colors.primary}
                   />
-                  <Text style={styles.actionText}>Salvar vídeo</Text>
+                  <Text style={styles.actionText}>
+                    {salvando ? "Salvando..." : "Salvar vídeo"}
+                  </Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity

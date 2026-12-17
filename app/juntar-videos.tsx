@@ -1,26 +1,26 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useRouter } from "expo-router";
+import * as Sharing from "expo-sharing";
+import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
   ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { useRouter } from "expo-router";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { useVideoPlayer, VideoView } from "expo-video";
-import * as MediaLibrary from "expo-media-library/legacy";
-import * as Sharing from "expo-sharing";
 
 import Screen from "../components/Screen";
 import StudioAlert from "../components/StudioAlert";
 import VideoPreviewItem from "../components/VideoPreviewItem";
-import { colors, fonts, card3D } from "../lib/theme";
+import { card3D, colors, fonts } from "../lib/theme";
 
 import {
-  selecionarArquivos,
   juntarVideos,
+  salvarMidia,
+  selecionarArquivos,
   type ArquivoSelecionado,
 } from "../modules/media-engine";
 
@@ -30,6 +30,7 @@ export default function JuntarVideosScreen() {
 
   const [videos, setVideos] = useState<ArquivoSelecionado[]>([]);
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [videoExportado, setVideoExportado] = useState<string | null>(null);
 
   const player = useVideoPlayer(videoExportado);
@@ -219,21 +220,31 @@ export default function JuntarVideosScreen() {
   }
 
   async function salvarVideo() {
-    if (!videoExportado) return;
+    if (!videoExportado || salvando) return;
 
     try {
-      const permissao = await MediaLibrary.requestPermissionsAsync();
+      setSalvando(true);
 
-      if (!permissao.granted) {
-        mostrarAlerta("Atenção", "Permita o acesso à galeria.");
-        return;
-      }
+      const nome = `videos_unidos_${Date.now()}.mp4`;
+      const resultado = await salvarMidia(
+        videoExportado,
+        nome,
+        "video/mp4",
+      );
 
-      await MediaLibrary.saveToLibraryAsync(videoExportado);
-
-      mostrarAlerta("Sucesso", "Vídeo salvo na galeria!");
-    } catch {
-      mostrarAlerta("Erro", "Não foi possível salvar o vídeo.");
+      mostrarAlerta(
+        "Sucesso",
+        `Vídeo salvo com sucesso!\n\n${resultado.caminho}`,
+      );
+    } catch (erro) {
+      mostrarAlerta(
+        "Erro",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o vídeo.",
+      );
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -340,6 +351,7 @@ export default function JuntarVideosScreen() {
                       <TouchableOpacity
                         style={styles.actionButton}
                         onPress={salvarVideo}
+                        disabled={salvando}
                         activeOpacity={0.8}
                       >
                         <Ionicons
@@ -348,7 +360,9 @@ export default function JuntarVideosScreen() {
                           color={colors.primary}
                         />
 
-                        <Text style={styles.actionText}>Salvar vídeo</Text>
+                        <Text style={styles.actionText}>
+                          {salvando ? "Salvando..." : "Salvar vídeo"}
+                        </Text>
                       </TouchableOpacity>
 
                       <TouchableOpacity
@@ -416,11 +430,14 @@ export default function JuntarVideosScreen() {
                       onPress={() => removerVideo(index)}
                       style={styles.removeButton}
                     >
-                      <Ionicons name="trash-outline" size={24} color="#DC2626" />
+                      <Ionicons
+                        name="trash-outline"
+                        size={24}
+                        color="#DC2626"
+                      />
                     </TouchableOpacity>
                   </View>
                 ))}
-
               </ScrollView>
             </View>
             <View style={styles.rodape}>

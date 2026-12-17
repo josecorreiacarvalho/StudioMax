@@ -11,12 +11,12 @@ import {
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useVideoPlayer, VideoView } from "expo-video";
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 import Screen from "../components/Screen";
 import StudioAlert from "../components/StudioAlert";
 import { colors, fonts, card3D } from "../lib/theme";
 import {
+  salvarMidia,
   selecionarArquivo,
   converterVideo,
   type ResolucaoVideo,
@@ -37,6 +37,7 @@ export default function RedimensionarVideoScreen() {
   const [nome, setNome] = useState("");
   const [resolucao, setResolucao] = useState<ResolucaoVideo>(0);
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<string | null>(null);
   const [alerta, setAlerta] = useState<Alerta | null>(null);
   const player = useVideoPlayer(uri);
@@ -100,31 +101,35 @@ export default function RedimensionarVideoScreen() {
     }
   }
   async function salvar() {
-    if (!resultado) return;
+    if (!resultado || salvando) return;
+
+    setSalvando(true);
+
     try {
-      const permissao = await MediaLibrary.requestPermissionsAsync();
-      if (!permissao.granted) {
-        setAlerta({
-          titulo: "Atenção",
-          mensagem: "Permita o acesso à galeria.",
-          tipo: "atencao",
-        });
-        return;
-      }
-      await MediaLibrary.saveToLibraryAsync(resultado);
+      const arquivo = await salvarMidia(
+        resultado,
+        `${nome.trim()}.mp4`,
+        "video/mp4",
+      );
+
       setAlerta({
         titulo: "Sucesso",
-        mensagem: "Vídeo salvo na galeria!",
+        mensagem: `Arquivo salvo em:\n${arquivo.caminho}`,
         tipo: "sucesso",
       });
     } catch (e) {
-      erro(
-        "Erro",
-        e,
-        "Não foi possível salvar o vídeo na galeria.",
-      );
+      setAlerta({
+        titulo: "Erro",
+        mensagem: e instanceof Error
+          ? e.message
+          : "Não foi possível salvar o vídeo.",
+        tipo: "erro",
+      });
+    } finally {
+      setSalvando(false);
     }
   }
+
   async function compartilhar() {
     if (!resultado) return;
     try {
@@ -260,13 +265,13 @@ export default function RedimensionarVideoScreen() {
               contentFit="contain"
             />
             <View style={styles.row}>
-              <TouchableOpacity style={styles.action} onPress={salvar}>
+              <TouchableOpacity style={styles.action} onPress={salvar} disabled={salvando}>
                 <Ionicons
                   name="download-outline"
                   size={26}
                   color={colors.primary}
                 />
-                <Text style={styles.optionText}>Salvar vídeo</Text>
+                <Text style={styles.optionText}>{salvando ? "Salvando..." : "Salvar vídeo"}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.action} onPress={compartilhar}>
                 <Ionicons

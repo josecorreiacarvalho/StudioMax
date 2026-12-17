@@ -10,7 +10,6 @@ import {
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useVideoPlayer, VideoView } from "expo-video";
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 
 import Screen from "../components/Screen";
@@ -18,6 +17,7 @@ import StudioAlert from "../components/StudioAlert";
 import { colors, fonts, card3D } from "../lib/theme";
 
 import {
+  salvarMidia,
   selecionarArquivo,
   comprimirVideo,
   NivelCompressao,
@@ -78,6 +78,7 @@ export default function ComprimirVideo() {
   const [nivel, setNivel] = useState<NivelCompressao>("media");
   const [resolucao, setResolucao] = useState<ResolucaoVideo>(0);
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
 
   const [resultado, setResultado] =
     useState<ResultadoCompressao | null>(null);
@@ -156,34 +157,32 @@ export default function ComprimirVideo() {
   }
 
   async function salvar() {
-    if (!resultado) return;
+    if (!resultado || salvando) return;
+
+    setSalvando(true);
 
     try {
-      const permissao =
-        await MediaLibrary.requestPermissionsAsync();
-
-      if (!permissao.granted) {
-        setAlerta({
-          titulo: "Permissão necessária",
-          mensagem: "Permita o acesso à biblioteca de mídia.",
-          tipo: "atencao",
-        });
-        return;
-      }
-
-      await MediaLibrary.saveToLibraryAsync(resultado.uri);
+      const arquivo = await salvarMidia(
+        resultado.uri,
+        `${nome.replace(/\.[^.]+$/, "")}_comprimido.mp4`,
+        "video/mp4",
+      );
 
       setAlerta({
-        titulo: "Vídeo salvo",
-        mensagem: "O vídeo foi salvo na galeria.",
+        titulo: "Sucesso",
+        mensagem: `Arquivo salvo em:\n${arquivo.caminho}`,
         tipo: "sucesso",
       });
-    } catch {
+    } catch (e) {
       setAlerta({
         titulo: "Erro",
-        mensagem: "Não foi possível salvar o vídeo.",
+        mensagem: e instanceof Error
+          ? e.message
+          : "Não foi possível salvar o vídeo.",
         tipo: "erro",
       });
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -482,7 +481,7 @@ export default function ComprimirVideo() {
                 <View style={styles.acoes}>
                   <TouchableOpacity
                     style={styles.acao}
-                    onPress={salvar}
+                    onPress={salvar} disabled={salvando}
                   >
                     <Ionicons
                       name="download-outline"
@@ -490,9 +489,7 @@ export default function ComprimirVideo() {
                       color={colors.primary}
                     />
 
-                    <Text style={styles.acaoTexto}>
-                      Salvar
-                    </Text>
+                    <Text style={styles.acaoTexto}>{salvando ? "Salvando..." : "Salvar"}</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity

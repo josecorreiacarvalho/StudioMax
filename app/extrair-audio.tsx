@@ -13,7 +13,6 @@ import { useEvent } from "expo";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { useAudioPlayer, useAudioPlayerStatus } from "expo-audio";
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 
 import Screen from "../components/Screen";
@@ -25,6 +24,7 @@ import { colors, fonts, card3D } from "../lib/theme";
 import {
   selecionarArquivo,
   extrairAudio,
+  salvarMidia,
   type FormatoAudio,
 } from "../modules/media-engine";
 
@@ -67,6 +67,7 @@ export default function ExtrairAudioScreen() {
   const [fim, setFim] = useState(0);
 
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
 
   const [audioExportado, setAudioExportado] =
     useState<string | null>(null);
@@ -204,7 +205,7 @@ export default function ExtrairAudioScreen() {
   }
 
   async function exportarAudio() {
-    if (!uri || processando) return;
+    if (!uri || processando || salvando) return;
 
     if (!nomeAudio.trim()) {
       mostrarAlerta(
@@ -288,33 +289,38 @@ export default function ExtrairAudioScreen() {
   }
 
   async function salvarAudio() {
-    if (!audioExportado) return;
+    if (!audioExportado || salvando) return;
+
+    const tipos: Record<FormatoAudio, string> = {
+      mp3: "audio/mpeg",
+      m4a: "audio/mp4",
+      wav: "audio/wav",
+      aac: "audio/aac",
+      flac: "audio/flac",
+    };
 
     try {
-      const permissao =
-        await MediaLibrary.requestPermissionsAsync();
+      setSalvando(true);
 
-      if (!permissao.granted) {
-        mostrarAlerta(
-          "Atenção",
-          "Permita o acesso aos arquivos de mídia.",
-        );
-        return;
-      }
-
-      await MediaLibrary.saveToLibraryAsync(
+      const resultado = await salvarMidia(
         audioExportado,
+        `${nomeAudio.trim()}.${formato}`,
+        tipos[formato],
       );
 
       mostrarAlerta(
         "Sucesso",
-        "Áudio salvo no dispositivo!",
+        `Áudio salvo com sucesso!\n\n${resultado.caminho}`,
       );
-    } catch {
+    } catch (erro) {
       mostrarAlerta(
         "Erro",
-        "Não foi possível salvar o áudio.",
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível salvar o áudio.",
       );
+    } finally {
+      setSalvando(false);
     }
   }
 
@@ -388,7 +394,7 @@ export default function ExtrairAudioScreen() {
         <TouchableOpacity
           style={styles.selectCard}
           activeOpacity={0.8}
-          disabled={processando}
+          disabled={processando || salvando}
           onPress={selecionarVideo}
         >
           <Ionicons
@@ -431,7 +437,7 @@ export default function ExtrairAudioScreen() {
 
               <View style={styles.row}>
                 <TouchableOpacity
-                  disabled={processando}
+                  disabled={processando || salvando}
                   style={[
                     styles.option,
                     modo === "completo" &&
@@ -453,7 +459,7 @@ export default function ExtrairAudioScreen() {
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                  disabled={processando}
+                  disabled={processando || salvando}
                   style={[
                     styles.option,
                     modo === "trecho" &&
@@ -483,12 +489,12 @@ export default function ExtrairAudioScreen() {
                   fim={fim}
                   posicao={currentTime}
                   onInicioChange={(valor) => {
-                    if (processando) return;
+                    if (processando || salvando) return;
                     limparResultado();
                     setInicio(valor);
                   }}
                   onFimChange={(valor) => {
-                    if (processando) return;
+                    if (processando || salvando) return;
                     limparResultado();
                     setFim(valor);
                   }}
@@ -505,7 +511,7 @@ export default function ExtrairAudioScreen() {
                 {formatos.map((item) => (
                   <TouchableOpacity
                     key={item}
-                    disabled={processando}
+                    disabled={processando || salvando}
                     style={[
                       styles.formatOption,
                       formato === item &&
@@ -550,7 +556,7 @@ export default function ExtrairAudioScreen() {
                   {qualidades.map((item) => (
                     <TouchableOpacity
                       key={item}
-                      disabled={processando}
+                      disabled={processando || salvando}
                       style={[
                         styles.qualityOption,
                         qualidade === item &&
@@ -592,7 +598,7 @@ export default function ExtrairAudioScreen() {
               <View style={styles.inputCard}>
                 <TextInput
                   value={nomeAudio}
-                  editable={!processando}
+                  editable={!processando && !salvando}
                   onChangeText={(texto) => {
                     limparResultado();
                     setNomeAudio(texto);
@@ -615,7 +621,7 @@ export default function ExtrairAudioScreen() {
                     opacity: 0.6,
                   },
                 ]}
-                disabled={processando || duracao <= 0}
+                disabled={processando || salvando || duracao <= 0}
                 activeOpacity={0.8}
                 onPress={exportarAudio}
               >
@@ -708,6 +714,7 @@ export default function ExtrairAudioScreen() {
               <TouchableOpacity
                 style={styles.actionButton}
                 onPress={salvarAudio}
+                disabled={salvando}
               >
                 <Ionicons
                   name="download-outline"
@@ -716,7 +723,7 @@ export default function ExtrairAudioScreen() {
                 />
 
                 <Text style={styles.actionText}>
-                  Salvar áudio
+                  {salvando ? "Salvando..." : "Salvar áudio"}
                 </Text>
               </TouchableOpacity>
 

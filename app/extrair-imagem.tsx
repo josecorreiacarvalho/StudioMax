@@ -12,12 +12,11 @@ import {
 import { useRouter } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useVideoPlayer, VideoView } from "expo-video";
-import * as MediaLibrary from "expo-media-library/legacy";
 import * as Sharing from "expo-sharing";
 import Screen from "../components/Screen";
 import StudioAlert from "../components/StudioAlert";
 import { colors, fonts, card3D } from "../lib/theme";
-import { selecionarArquivo, extrairImagem, type FormatoImagem } from "../modules/media-engine";
+import { salvarMidia, selecionarArquivo, extrairImagem, type FormatoImagem } from "../modules/media-engine";
 
 type Alerta = {
   titulo: string;
@@ -31,6 +30,7 @@ export default function ExtrairImagemScreen() {
   const [nomeOriginal, setNomeOriginal] = useState("");
   const [nome, setNome] = useState("");
   const [processando, setProcessando] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const [resultado, setResultado] = useState<string | null>(null);
   const [alerta, setAlerta] = useState<Alerta | null>(null);
   const player = useVideoPlayer(uri);
@@ -122,31 +122,35 @@ export default function ExtrairImagemScreen() {
     }
   }
   async function salvar() {
-    if (!resultado) return;
+    if (!resultado || salvando) return;
+
+    setSalvando(true);
+
     try {
-      const permissao = await MediaLibrary.requestPermissionsAsync();
-      if (!permissao.granted) {
-        setAlerta({
-          titulo: "Atenção",
-          mensagem: "Permita o acesso à galeria.",
-          tipo: "atencao",
-        });
-        return;
-      }
-      await MediaLibrary.saveToLibraryAsync(resultado);
+      const arquivo = await salvarMidia(
+        resultado,
+        `${nome.trim()}.${formato}`,
+        formato === "jpg" ? "image/jpeg" : "image/png",
+      );
+
       setAlerta({
         titulo: "Sucesso",
-        mensagem: "Imagem salva na galeria!",
+        mensagem: `Arquivo salvo em:\n${arquivo.caminho}`,
         tipo: "sucesso",
       });
     } catch (e) {
-      erro(
-        "Erro",
-        e,
-        "Não foi possível salvar a imagem na galeria.",
-      );
+      setAlerta({
+        titulo: "Erro",
+        mensagem: e instanceof Error
+          ? e.message
+          : "Não foi possível salvar a imagem.",
+        tipo: "erro",
+      });
+    } finally {
+      setSalvando(false);
     }
   }
+
   async function compartilhar() {
     if (!resultado) return;
     try {
@@ -291,13 +295,13 @@ export default function ExtrairImagemScreen() {
               resizeMode="contain"
             />
             <View style={styles.row}>
-              <TouchableOpacity style={styles.action} onPress={salvar}>
+              <TouchableOpacity style={styles.action} onPress={salvar} disabled={salvando}>
                 <Ionicons
                   name="download-outline"
                   size={26}
                   color={colors.primary}
                 />
-                <Text style={styles.optionText}>Salvar imagem</Text>
+                <Text style={styles.optionText}>{salvando ? "Salvando..." : "Salvar imagem"}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.action} onPress={compartilhar}>
                 <Ionicons

@@ -110,6 +110,63 @@ class MediaEngineModule : Module() {
     override fun definition() = ModuleDefinition {
 
         Name("MediaEngine")
+             AsyncFunction("listarMidias") {
+
+                    val context = appContext.reactContext
+                        ?: throw IllegalStateException(
+                            "Contexto Android indisponível."
+                        )
+
+                    MediaStorage.listarMidias(context)
+           }
+           AsyncFunction("abrirMidia") {
+    uri: String,
+    mimeType: String ->
+
+    val context = appContext.reactContext
+        ?: throw IllegalStateException(
+            "Contexto Android indisponível."
+        )
+
+    MediaStorage.abrirMidia(
+        context,
+        uri,
+        mimeType
+    )
+}
+
+        AsyncFunction("compartilharMidia") {
+            uri: String,
+            mimeType: String ->
+
+            val context = appContext.reactContext
+                ?: throw IllegalStateException(
+                    "Contexto Android indisponível."
+                )
+
+            MediaStorage.compartilharMidia(
+                context,
+                uri,
+                mimeType
+            )
+        }
+            AsyncFunction("salvarMidia") {
+                uri: String,
+                nome: String,
+                mimeType: String ->
+
+                val context = appContext.reactContext
+                    ?: throw IllegalStateException(
+                        "Contexto Android indisponível."
+                    )
+
+                MediaStorage.salvar(
+                    context,
+                    uri,
+                    nome,
+                    mimeType
+                )
+            }
 
         AsyncFunction("selecionarArquivo") {
             tipo: String, promise: Promise ->
