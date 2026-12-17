@@ -14,6 +14,8 @@ class MediaEngineModule : Module() {
     private var pickerPromise: Promise? = null
     private val pickerRequestCode = 8421
     private var pickerMultiplo = false
+    private var pastaPromise: Promise? = null
+    private val pastaRequestCode = 8422
 
     private fun abrirArchive(
         tipo: String,
@@ -31,7 +33,7 @@ class MediaEngineModule : Module() {
             return
         }
 
-        if (pickerPromise != null) {
+        if (pickerPromise != null || pastaPromise != null) {
             promise.reject(
                 "PICKER_BUSY",
                 "O seletor já está aberto.",
@@ -110,63 +112,69 @@ class MediaEngineModule : Module() {
     override fun definition() = ModuleDefinition {
 
         Name("MediaEngine")
-             AsyncFunction("listarMidias") {
 
-                    val context = appContext.reactContext
-                        ?: throw IllegalStateException(
-                            "Contexto Android indisponível."
-                        )
-
-                    MediaStorage.listarMidias(context)
-           }
-           AsyncFunction("abrirMidia") {
-    uri: String,
-    mimeType: String ->
-
-    val context = appContext.reactContext
-        ?: throw IllegalStateException(
-            "Contexto Android indisponível."
-        )
-
-    MediaStorage.abrirMidia(
-        context,
-        uri,
-        mimeType
-    )
-}
-
-        AsyncFunction("compartilharMidia") {
-            uri: String,
-            mimeType: String ->
-
+        AsyncFunction("obterPastaDestino") {
             val context = appContext.reactContext
-                ?: throw IllegalStateException(
-                    "Contexto Android indisponível."
-                )
-
-            MediaStorage.compartilharMidia(
-                context,
-                uri,
-                mimeType
-            )
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.obterPastaDestino(context)
         }
-            AsyncFunction("salvarMidia") {
-                uri: String,
-                nome: String,
-                mimeType: String ->
 
-                val context = appContext.reactContext
-                    ?: throw IllegalStateException(
-                        "Contexto Android indisponível."
-                    )
+        AsyncFunction("restaurarPastaPadrao") {
+            val context = appContext.reactContext
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.restaurarPastaPadrao(context)
+        }
 
-                MediaStorage.salvar(
-                    context,
-                    uri,
-                    nome,
-                    mimeType
-                )
+        AsyncFunction("escolherPastaDestino") { promise: Promise ->
+            val activity = appContext.currentActivity
+            if (activity == null) {
+                promise.reject("ACTIVITY_ERROR", "Aplicativo indisponível.", null)
+            } else if (pickerPromise != null || pastaPromise != null) {
+                promise.reject("PICKER_BUSY", "O seletor já está aberto.", null)
+            } else {
+                pastaPromise = promise
+                activity.runOnUiThread {
+                    try {
+                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                            addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                                    Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                            )
+                        }
+                        activity.startActivityForResult(intent, pastaRequestCode)
+                    } catch (error: Exception) {
+                        pastaPromise = null
+                        promise.reject("FOLDER_ERROR", "Não foi possível abrir o seletor de pastas.", error)
+                    }
+                }
             }
+        }
+
+        AsyncFunction("listarMidias") {
+            val context = appContext.reactContext
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.listarMidias(context)
+        }
+
+        AsyncFunction("abrirMidia") { uri: String, mimeType: String ->
+            val context = appContext.reactContext
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.abrirMidia(context, uri, mimeType)
+        }
+
+        AsyncFunction("compartilharMidia") { uri: String, mimeType: String ->
+            val context = appContext.reactContext
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.compartilharMidia(context, uri, mimeType)
+        }
+
+        AsyncFunction("salvarMidia") { uri: String, nome: String, mimeType: String ->
+            val context = appContext.reactContext
+                ?: throw IllegalStateException("Contexto Android indisponível.")
+            MediaStorage.salvar(context, uri, nome, mimeType)
+        }
 
         AsyncFunction("selecionarArquivo") {
             tipo: String, promise: Promise ->
@@ -182,7 +190,24 @@ class MediaEngineModule : Module() {
 
         OnActivityResult { _, result ->
 
-            if (result.requestCode == pickerRequestCode) {
+            if (result.requestCode == pastaRequestCode) {
+                val promise = pastaPromise
+                pastaPromise = null
+
+                if (result.resultCode != Activity.RESULT_OK) {
+                    promise?.resolve(null)
+                } else {
+                    try {
+                        val context = appContext.reactContext
+                            ?: throw IllegalStateException("Contexto Android indisponível.")
+                        val uri = result.data?.data
+                            ?: throw IllegalStateException("Pasta indisponível.")
+                        promise?.resolve(MediaStorage.definirPastaDestino(context, uri))
+                    } catch (error: Exception) {
+                        promise?.reject("FOLDER_ERROR", "Não foi possível autorizar a pasta selecionada.", error)
+                    }
+                }
+            } else if (result.requestCode == pickerRequestCode) {
 
                 val promise = pickerPromise
                 val multiplo = pickerMultiplo

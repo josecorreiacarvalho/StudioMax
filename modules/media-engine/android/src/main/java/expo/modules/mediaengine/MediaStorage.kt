@@ -6,11 +6,121 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.DocumentsContract
 import java.io.File
 import android.content.Intent
 import android.content.ClipData
 
 object MediaStorage {
+
+    private fun preferencias(context: Context) =
+        context.getSharedPreferences("studiomax_storage", Context.MODE_PRIVATE)
+
+    private fun pastaSelecionada(context: Context): Uri? =
+        preferencias(context).getString("pasta_uri", null)?.let { Uri.parse(it) }
+
+    private fun nomePasta(uri: Uri): String =
+        DocumentsContract.getTreeDocumentId(uri)
+            .replace("primary:", "Armazenamento interno/")
+
+    fun obterPastaDestino(context: Context): Map<String, String> {
+        val uri = pastaSelecionada(context)
+        return mapOf(
+            "uri" to (uri?.toString() ?: ""),
+            "nome" to (uri?.let { nomePasta(it) } ?: "Pastas padrão do StudioMax")
+        )
+    }
+
+    fun definirPastaDestino(context: Context, uri: Uri): Map<String, String> {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        preferencias(context).edit().putString("pasta_uri", uri.toString()).apply()
+        return obterPastaDestino(context)
+    }
+
+    fun restaurarPastaPadrao(context: Context): Map<String, String> {
+        preferencias(context).edit().remove("pasta_uri").apply()
+        return obterPastaDestino(context)
+    }
+
+    private fun salvarNaPasta(
+        context: Context,
+        pasta: Uri,
+        uri: String,
+        nome: String,
+        mimeType: String
+    ): Map<String, String> {
+        val resolver = context.contentResolver
+        val raiz = DocumentsContract.buildDocumentUriUsingTree(
+            pasta, DocumentsContract.getTreeDocumentId(pasta)
+        )
+        val destino = DocumentsContract.createDocument(resolver, raiz, mimeType, nome)
+            ?: throw IllegalStateException("Não foi possível criar o arquivo na pasta escolhida.")
+        try {
+            val origem = Uri.parse(uri)
+            val entrada = when (origem.scheme) {
+                "file" -> File(requireNotNull(origem.path)).inputStream()
+                "content" -> resolver.openInputStream(origem)
+                null -> File(uri).inputStream()
+                else -> null
+            } ?: throw IllegalStateException("Não foi possível abrir o arquivo.")
+            val total = entrada.use { input ->
+                val saida = resolver.openOutputStream(destino, "w")
+                    ?: throw IllegalStateException("Não foi possível salvar o arquivo.")
+                saida.use { input.copyTo(it) }
+            }
+            check(total > 0) { "O arquivo salvo está vazio." }
+            var nomeFinal = nome
+            resolver.query(destino, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null)?.use {
+                if (it.moveToFirst()) nomeFinal = it.getString(0) ?: nome
+            }
+            val caminho = nomePasta(pasta)
+            return mapOf("uri" to destino.toString(), "nome" to nomeFinal,
+                "pasta" to caminho, "caminho" to "$caminho/$nomeFinal", "tamanho" to total.toString())
+        } catch (erro: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, destino) }
+            throw erro
+        }
+    }
+
+    private fun listarPasta(context: Context, pasta: Uri): List<Map<String, String>> {
+        val filhos = DocumentsContract.buildChildDocumentsUriUsingTree(
+            pasta, DocumentsContract.getTreeDocumentId(pasta)
+        )
+        val arquivos = mutableListOf<Map<String, String>>()
+        val colunas = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+        context.contentResolver.query(filhos, colunas, null, null, null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val mime = cursor.getString(2) ?: continue
+                val tipo = when {
+                    mime.startsWith("video/") -> "video"
+                    mime.startsWith("audio/") -> "audio"
+                    mime.startsWith("image/") -> "imagem"
+                    else -> continue
+                }
+                val uri = DocumentsContract.buildDocumentUriUsingTree(pasta, cursor.getString(0))
+                val nome = cursor.getString(1) ?: "Arquivo"
+                val caminho = nomePasta(pasta)
+                arquivos.add(mapOf(
+                    "id" to uri.toString(), "uri" to uri.toString(), "nome" to nome,
+                    "tipo" to tipo, "mimeType" to mime, "tamanho" to cursor.getLong(3).toString(),
+                    "data" to cursor.getLong(4).toString(), "pasta" to caminho,
+                    "caminho" to "$caminho/$nome"
+                ))
+            }
+        }
+        return arquivos
+    }
+
 
     fun salvar(
         context: Context,
@@ -55,6 +165,10 @@ object MediaStorage {
 
         require(nomeSeguro.isNotBlank()) {
             "Nome do arquivo inválido."
+        }
+
+        pastaSelecionada(context)?.let { destino ->
+            return salvarNaPasta(context, destino, uri, nomeSeguro, mimeType)
         }
 
         val valores = ContentValues().apply {
@@ -312,11 +426,16 @@ object MediaStorage {
             }
         }
 
-        return arquivos.sortedByDescending {
+        pastaSelecionada(context)?.let { pasta ->
+            arquivos.addAll(listarPasta(context, pasta))
+        }
+
+        return arquivos.distinctBy { it["caminho"]?.removePrefix("Armazenamento interno/") }
+            .sortedByDescending {
             it["data"]?.toLongOrNull() ?: 0L
         }
     }
-        fun abrirMidia(
+    fun abrirMidia(
         context: Context,
         uri: String,
         mimeType: String

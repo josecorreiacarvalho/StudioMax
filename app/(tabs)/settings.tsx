@@ -1,14 +1,121 @@
+import { useCallback, useState } from "react";
 import {
   Image,
   StyleSheet,
   Text,
   View,
+  TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
+import { useFocusEffect } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Screen from "../../components/Screen";
+import StudioAlert from "../../components/StudioAlert";
 import { colors, fonts, card3D } from "../../lib/theme";
 
+import {
+  obterPastaDestino,
+  escolherPastaDestino,
+  restaurarPastaPadrao,
+  type PastaDestino,
+} from "../../modules/media-engine";
+
 export default function SettingsScreen() {
+  const [pasta, setPasta] = useState<PastaDestino | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const [alerta, setAlerta] = useState<{
+    visivel: boolean;
+    titulo: string;
+    mensagem: string;
+    tipo: "sucesso" | "erro" | "atencao" | "info";
+  }>({
+    visivel: false,
+    titulo: "",
+    mensagem: "",
+    tipo: "info",
+  });
+
+  const carregarPasta = useCallback(async () => {
+    try {
+      const resultado = await obterPastaDestino();
+      setPasta(resultado);
+    } catch (erro) {
+      setAlerta({
+        visivel: true,
+        titulo: "Atenção",
+        mensagem: "Não foi possível consultar a pasta de destino.",
+        tipo: "erro",
+      });
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      carregarPasta();
+    }, [carregarPasta])
+  );
+
+  async function escolherPasta() {
+    if (carregando) return;
+
+    setCarregando(true);
+
+    try {
+      const resultado = await escolherPastaDestino();
+
+      if (resultado) {
+        setPasta(resultado);
+
+        setAlerta({
+          visivel: true,
+          titulo: "Pasta atualizada",
+          mensagem:
+            "Os próximos arquivos serão salvos na pasta escolhida.",
+          tipo: "sucesso",
+        });
+      }
+    } catch (erro) {
+      setAlerta({
+        visivel: true,
+        titulo: "Erro",
+        mensagem: "Não foi possível selecionar a pasta.",
+        tipo: "erro",
+      });
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  async function restaurarPasta() {
+    if (carregando) return;
+
+    setCarregando(true);
+
+    try {
+      const resultado = await restaurarPastaPadrao();
+
+      setPasta(resultado);
+
+      setAlerta({
+        visivel: true,
+        titulo: "Pasta restaurada",
+        mensagem:
+          "Os próximos arquivos serão salvos nas pastas padrão do StudioMax.",
+        tipo: "sucesso",
+      });
+    } catch (erro) {
+      setAlerta({
+        visivel: true,
+        titulo: "Erro",
+        mensagem: "Não foi possível restaurar a pasta padrão.",
+        tipo: "erro",
+      });
+    } finally {
+      setCarregando(false);
+    }
+  }
+
   return (
     <Screen>
       <View style={styles.header}>
@@ -23,7 +130,7 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
-      <View style={styles.card}>
+      <View style={[styles.card, { marginTop: -5 }]}>
         <Text style={styles.cardTitle}>
           Aplicativo
         </Text>
@@ -48,6 +155,77 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </View>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          Local de salvamento
+        </Text>
+
+        <View style={styles.row}>
+          <Ionicons
+            name="folder-open-outline"
+            size={36}
+            color={colors.primary}
+          />
+
+          <View style={styles.info}>
+            <Text style={styles.name}>
+              Pasta de destino
+            </Text>
+
+            <Text style={styles.description}>
+              {pasta?.nome || "Pastas padrão do StudioMax"}
+            </Text>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={[
+            styles.primaryButton,
+            carregando && styles.disabledButton,
+          ]}
+          activeOpacity={0.8}
+          disabled={carregando}
+          onPress={escolherPasta}
+        >
+          {carregando ? (
+            <ActivityIndicator
+              size="small"
+              color="#FFFFFF"
+            />
+          ) : (
+            <Ionicons
+              name="folder-outline"
+              size={20}
+              color="#FFFFFF"
+            />
+          )}
+
+          <Text style={styles.primaryButtonText}>
+            Escolher pasta
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.secondaryButton,
+            carregando && styles.disabledButton,
+          ]}
+          activeOpacity={0.8}
+          disabled={carregando}
+          onPress={restaurarPasta}
+        >
+          <Ionicons
+            name="refresh-outline"
+            size={20}
+            color={colors.primary}
+          />
+
+          <Text style={styles.secondaryButtonText}>
+            Restaurar pasta padrão
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.card}>
@@ -98,30 +276,43 @@ export default function SettingsScreen() {
           </View>
         </View>
       </View>
+
+      <StudioAlert
+        visivel={alerta.visivel}
+        titulo={alerta.titulo}
+        mensagem={alerta.mensagem}
+        tipo={alerta.tipo}
+        onFechar={() =>
+          setAlerta((anterior) => ({
+            ...anterior,
+            visivel: false,
+          }))
+        }
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    alignItems: "center",
-    paddingVertical: 12,
-    gap: 4,
-  },
-
+header: {
+  alignItems: "center",
+  paddingTop: 0,
+  paddingBottom: 2,
+  gap: 4,
+},
   title: {
     fontFamily: fonts.bold,
     fontSize: 24,
     color: "#FFFFFF",
   },
 
-  card: {
-    ...card3D,
-    backgroundColor: colors.card,
-    borderRadius: 22,
-    padding: 15,
-    gap: 12,
-  },
+card: {
+  ...card3D,
+  backgroundColor: colors.card,
+  borderRadius: 22,
+  padding: 12,
+  gap: 8,
+},
 
   cardTitle: {
     fontFamily: fonts.semibold,
@@ -168,5 +359,45 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 12,
     color: colors.muted,
+  },
+
+  primaryButton: {
+    ...card3D,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+
+  primaryButtonText: {
+    fontFamily: fonts.semibold,
+    fontSize: 13,
+    color: "#FFFFFF",
+  },
+
+  secondaryButton: {
+    ...card3D,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+
+  secondaryButtonText: {
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    color: colors.primary,
+  },
+
+  disabledButton: {
+    opacity: 0.6,
   },
 });

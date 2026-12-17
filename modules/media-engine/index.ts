@@ -211,3 +211,20 @@ export async function compartilharMidia(
 ): Promise<void> {
   await MediaEngine.compartilharMidia(uri, mimeType);
 }
+
+export type PastaDestino = {
+  uri: string;
+  nome: string;
+};
+
+export async function obterPastaDestino(): Promise<PastaDestino> {
+  return await MediaEngine.obterPastaDestino();
+}
+
+export async function escolherPastaDestino(): Promise<PastaDestino | null> {
+  return await MediaEngine.escolherPastaDestino();
+}
+
+export async function restaurarPastaPadrao(): Promise<PastaDestino> {
+  return await MediaEngine.restaurarPastaPadrao();
+}
